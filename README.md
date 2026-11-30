@@ -56,6 +56,37 @@ To run the tests:
 python -m unittest discover -s tests -v
 ```
 
+## Gemini proposal demo
+
+Install the optional Gemini SDK in a virtual environment and record its version:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python -m pip install google-genai
+.\.venv\Scripts\python -m pip show google-genai
+$env:PYTHONPATH = "src"
+```
+
+Confirm the selected key's project is on the free tier before a live call. Set
+`GEMINI_API_KEY` in this PowerShell session without committing it; for example,
+use a local secret manager. Run:
+
+```powershell
+.\.venv\Scripts\python -m issue_loop.proposal_cli
+Get-Content proposal-report.json
+```
+
+This makes at most one adapter call and overwrites `proposal-report.json`. It
+contains model-generated code as untested data, reported token usage where
+available, and unknown cost. A `PROPOSED` status only means the response passed
+format and path checks. Generated code is neither executed nor written to its
+proposed target. Gemini free-tier content may be used to improve Google products.
+
+The workflow checks a monotonic deadline before and after the call and retains
+late responses with `DEADLINE_EXCEEDED`. The SDK request timeout is not a hard
+guarantee that every provider or retry ends before the deadline. Provider errors
+stop the run. Request and token limits are not a monetary spending cap.
+
 ## How it works
 
 1. A fake coder selects a predefined candidate for the fixed issue.
@@ -74,7 +105,7 @@ run reports `CODER_EXHAUSTED`.
 
 - The issue is fixed: validate a slug using a defined set of rules.
 - Candidate solutions are predefined Python functions.
-- There is no AI model or model-generated solution.
+- The Gemini proposal workflow generates untested proposals; it does not execute them.
 - There is no GitHub issue trigger, GitHub Actions workflow, or pull request
   automation.
 - The project does not execute arbitrary generated code.
@@ -91,7 +122,7 @@ workflow:
 
 - Accept a narrowly scoped issue and translate it into a testable
   specification.
-- Connect a model-backed coder that proposes a change.
+- Connect isolated evaluation to model-backed proposals.
 - Evaluate changes against trusted checks in an appropriately isolated
   environment.
 - Record feedback, attempts, execution time, and model usage or cost.
