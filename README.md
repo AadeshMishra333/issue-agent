@@ -223,3 +223,24 @@ Compare the name, image ID and `issue-agent.run` label with the record. Then exp
 The command verifies identity again and removes only the named container. It removes the journal record only after successful removal. If Docker is unavailable, identity differs, the container is absent, or removal fails, it reports an error and retains the record; absence alone does not establish that a delayed create cannot arrive. Investigate and repeat after the cause is resolved. Do not bulk-delete containers or records.
 
 The same-process output limitation and Docker's shared-kernel risks remain. These controls do not establish an adversarial-code sandbox.
+
+## Local fixture review packet
+
+Prepare a patch and report for a predetermined, trusted slug fixture. Choose
+new output directories outside the repository; existing directories are never
+replaced. The failure scenario returns exit code 1 and produces no patch.
+
+```powershell
+$env:PYTHONPATH = 'src'
+python -m issue_loop.fixture_review --scenario valid --output "$env:TEMP/issue-agent-review-valid"
+python -m issue_loop.fixture_review --scenario failure --output "$env:TEMP/issue-agent-review-failure"
+```
+
+Review `report.json` and, for a passing run, `candidate.patch`. The report's
+SHA-256 identifies the candidate bytes evaluated. The patch adds
+`solution/slug.py` and requires that target to be absent; verify it with
+`git apply --check` before use. This demo executes only built-in trusted
+fixtures; it does not execute generated code, read a GitHub issue, create a
+branch or commit, or publish a pull request. Passing fixed cases does not prove
+general correctness. Treat reports and patches as review artifacts, not
+as verified authorization to publish.
