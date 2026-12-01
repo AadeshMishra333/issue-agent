@@ -108,7 +108,7 @@ run reports `CODER_EXHAUSTED`.
 - The Gemini proposal workflow generates untested proposals; it does not execute them.
 - There is no GitHub issue trigger, GitHub Actions workflow, or pull request
   automation.
-- The project does not execute arbitrary generated code.
+- The experimental manual evaluator executes reviewed proposals; it is not an adversarial-code sandbox.
 - Passing the fixed checks shows that a candidate passed those cases; it
   does not prove the solution is correct for every possible input.
 - Progress reports are written directly to `run.json`; an interrupted write
@@ -138,3 +138,73 @@ request.
 These capabilities are planned directions, not features of the current
 demo. Human review and safe handling of generated code would remain
 important parts of such a system.
+
+## Experimental container worker
+
+The controlled worker is an experiment, not an adversarial-code sandbox. Candidate code shares a Python process with the output wrapper and can interfere with the reported result. Treat every returned value as untrusted; passing the fixed cases is not proof of safety or correctness. Docker isolation reduces exposure but does not eliminate container escape or host vulnerabilities.
+
+The worker Dockerfile pins its Python base by digest. After reviewing and building the image, supply its full immutable local `sha256:` image ID as both `image` and `reviewed_image_id` to `DockerRunner`, and supply a persistent, private `journal_dir` outside the repository. This equality check enforces the caller's approval decision; it does not independently certify the image. Review and record the ID out of band, and do not accept it from a model or untrusted request.
+
+The runner persists a run record before container creation. After an interruption, use a new runner with the same reviewed image ID and journal directory and call `recover(name)` for an exact recorded `issue-agent-<32 hex>` name. Recovery verifies the exact container name, image and run label before removing it, and leaves the record if verification or removal fails. Do this only after the original create client has stopped and any in-flight Docker request is known to be quiescent. A missing container remains pending because a delayed creation could still arrive; the runner does not prove the daemon has quiesced. Failed or pending records require follow-up. Do not run multiple owners against the same journal or recover an active run. Journal access is trusted; do not place it in a candidate-accessible location.
+
+### Manual proposal evaluation
+
+Proposal generation and evaluation are separate steps. The Gemini proposal demo
+writes `proposal-report.json` without executing its code. To evaluate a proposal,
+first review the worker Dockerfile and build it, then independently inspect and
+record the full local image ID. Use a persistent private journal outside the
+repository and check for unresolved records before proceeding:
+
+```powershell
+docker build -t issue-agent-controlled-worker:local tests/docker_worker
+docker image inspect issue-agent-controlled-worker:local --format '{{.Id}}'
+$env:PYTHONPATH = 'src'
+$journal = 'C:\Users\YourUser\AppData\Local\IssueAgent\journal'
+New-Item -ItemType Directory -Path $journal -Force | Out-Null
+.\.venv\Scripts\python -m issue_loop.recovery list --journal $journal
+```
+
+After verifying the image ID and confirming that the journal has no unresolved
+entries, supply that ID to the manual evaluator. Choose a new output path; the
+command does not overwrite an existing report. Inspect the displayed code and
+image ID before typing `EVALUATE`. Any other response records `NOT_EVALUATED`.
+
+```powershell
+.\.venv\Scripts\python -m issue_loop.manual_review --proposal-report proposal-report.json --image-id 'sha256:REPLACE_WITH_REVIEWED_FULL_IMAGE_ID' --journal $journal --output manual-evaluation-report.json
+```
+
+`PASSED` means the worker's reported outputs matched the fixed cases; `FAILED`
+means at least one output differed. `TIMEOUT` means execution exceeded the
+runner's limit, and `EVALUATION_ERROR` means evaluation could not be completed,
+for example because the worker returned malformed output or Docker failed.
+The report preserves the proposal, available usage, and evaluation details.
+This is an experimental, manual workflow: container output is untrusted, and a
+pass does not prove safety or general correctness. See the recovery instructions
+below if the journal contains unresolved entries.
+### Manual recovery
+
+From PowerShell in the repository, set `PYTHONPATH` to `src` and point to the **same persistent private journal directory** supplied to the runner. Listing is read-only and does not contact Docker:
+
+```powershell
+$env:PYTHONPATH = 'src'
+$journal = 'C:\Users\YourUser\AppData\Local\IssueAgent\journal'
+.\.venv\Scripts\python -m issue_loop.recovery list --journal $journal
+```
+
+Each JSON record is `UNRESOLVED`: listing cannot determine whether a create request is still in flight, whether the container exists, or whether removal is safe. Invalid or unreadable records are displayed with an error and retained. If the directory is missing, the list is empty; verify it is the correct directory before concluding nothing is pending.
+
+Stop the original runner and establish that its Docker create request is no longer in flight. Do not recover a live run. If quiescence cannot be established, leave the entry pending. Review the exact recorded run name and independently reviewed full image ID, and with Docker running inspect the exact name:
+
+```powershell
+docker inspect 'issue-agent-REPLACE_WITH_EXACT_32_HEX_ID'
+```
+
+Compare the name, image ID and `issue-agent.run` label with the record. Then explicitly recover only that record:
+
+```powershell
+.\.venv\Scripts\python -m issue_loop.recovery recover --journal $journal --image-id 'sha256:REPLACE_WITH_REVIEWED_FULL_IMAGE_ID' --name 'issue-agent-REPLACE_WITH_EXACT_32_HEX_ID'
+```
+
+The command verifies identity again and removes only the named container. It removes the journal record only after successful removal. If Docker is unavailable, identity differs, the container is absent, or removal fails, it reports an error and retains the record; absence alone does not establish that a delayed create cannot arrive. Investigate and repeat after the cause is resolved. Do not bulk-delete containers or records.
+
+The same-process output limitation and Docker's shared-kernel risks remain. These controls do not establish an adversarial-code sandbox.

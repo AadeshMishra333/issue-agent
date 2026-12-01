@@ -3,3 +3,4 @@ proposal-report.json
 __pycache__/
 *.py[cod]
 .venv/
+manual-evaluation-report.json
