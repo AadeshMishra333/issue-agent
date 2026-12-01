@@ -78,6 +78,6 @@ jobs:
       - name: Upload run report
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: issue-agent-run
+          name: issue-agent-run-${{ inputs.scenario }}
           path: run.json
           if-no-files-found: error

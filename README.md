@@ -56,6 +56,21 @@ To run the tests:
 python -m unittest discover -s tests -v
 ```
 
+## Run the GitHub Actions demo
+
+1. Open the repository's **Actions** tab and select **Issue Agent demo**.
+2. Select **Run workflow**, choose a branch and a scenario, then start the run.
+   The workflow must exist on the default branch for the manual run button to appear.
+3. Open the completed run and download `issue-agent-run-success` or
+   `issue-agent-run-fail_twice` from its **Artifacts** section. Extract the ZIP
+   to inspect `run.json`.
+
+`success` expects `PASSED` with a failed attempt followed by a passing attempt.
+`fail_twice` expects `FAILED_MAX_ATTEMPTS` with two failed attempts. Either is
+successful if the observed report matches its expectation. Test failures and
+unexpected reports fail the job. This workflow uses fixed local fixtures; it
+does not call Gemini or execute model-generated code.
+
 ## Gemini proposal demo
 
 Install the optional Gemini SDK in a virtual environment and record its version:
@@ -106,7 +121,7 @@ run reports `CODER_EXHAUSTED`.
 - The issue is fixed: validate a slug using a defined set of rules.
 - Candidate solutions are predefined Python functions.
 - The Gemini proposal workflow generates untested proposals; it does not execute them.
-- There is no GitHub issue trigger, GitHub Actions workflow, or pull request
+- There is no GitHub issue trigger or pull request
   automation.
 - The experimental manual evaluator executes reviewed proposals; it is not an adversarial-code sandbox.
 - Passing the fixed checks shows that a candidate passed those cases; it
