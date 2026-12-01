@@ -55,7 +55,7 @@ jobs:
           from pathlib import Path
 
           expectations = {
-              'success': ('PASSED', [True, True]),
+              'success': ('PASSED', [False, True]),
               'fail_twice': ('FAILED_MAX_ATTEMPTS', [False, False]),
           }
           scenario = os.environ['SCENARIO']
