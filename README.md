@@ -244,3 +244,23 @@ fixtures; it does not execute generated code, read a GitHub issue, create a
 branch or commit, or publish a pull request. Passing fixed cases does not prove
 general correctness. Treat reports and patches as review artifacts, not
 as verified authorization to publish.
+
+## Verify the draft PR fixture locally
+
+From the repository root, select a committed base and run the publisher in
+preview mode. It regenerates the trusted fixture, stages it in a temporary
+checkout, and prints the verified base, tree, digest, and test counts.
+
+```powershell
+$env:PYTHONPATH = 'src'
+$base = git rev-parse HEAD
+python -m issue_loop.fixture_publish --base $base
+```
+
+The optional `--publish` flag requires an authenticated GitHub CLI, GitHub SSH
+access, Git author identity, and a base SHA that matches the current remote
+`main`. It targets only `AadeshMishra333/issue-agent` and the fixed
+`issue-agent/slug-fixture` branch. A rerun reuses a matching open draft, or
+stops if the branch, base, or PR conflicts. The GitHub create-reference operation requires the ref to be absent, so an
+existing branch is never overwritten. The published
+change is the predetermined fixture, and merging remains a separate action.
