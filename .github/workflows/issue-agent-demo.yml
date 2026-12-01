@@ -2,6 +2,15 @@ name: Issue Agent demo
 
 on:
   workflow_dispatch:
+    inputs:
+      scenario:
+        description: 'Deterministic demo scenario'
+        type: choice
+        required: true
+        default: success
+        options:
+          - success
+          - fail_twice
 
 permissions:
   contents: read
@@ -27,18 +36,43 @@ jobs:
         run: python -m unittest discover -s tests -v
 
       - name: Run deterministic demo
-        run: python -m issue_loop.cli
+        env:
+          SCENARIO: ${{ inputs.scenario }}
+        run: |
+          case "$SCENARIO" in
+            success) python -m issue_loop.cli ;;
+            fail_twice) python -m issue_loop.cli --fail-twice ;;
+            *) echo "Unknown scenario: $SCENARIO" >&2; exit 1 ;;
+          esac
 
       - name: Verify report
+        env:
+          SCENARIO: ${{ inputs.scenario }}
         run: |
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
 
+          expectations = {
+              'success': ('PASSED', [False, True]),
+              'fail_twice': ('FAILED_MAX_ATTEMPTS', [False, False]),
+          }
+          scenario = os.environ['SCENARIO']
+          if scenario not in expectations:
+              raise SystemExit(f'Unknown scenario: {scenario}')
           report = json.loads(Path('run.json').read_text(encoding='utf-8'))
-          if report.get('status') != 'PASSED' or len(report.get('attempts', [])) != 2:
-              raise SystemExit('Expected PASSED with exactly two attempts')
-          print('Verified PASSED with two attempts')
+          status, outcomes = expectations[scenario]
+          attempts = report.get('attempts')
+          if not isinstance(attempts, list) or len(attempts) != len(outcomes):
+              raise SystemExit('Expected exactly two attempts')
+          actual = [attempt.get('report', {}).get('passed') for attempt in attempts]
+          if report.get('status') != status or any(
+              type(value) is not bool or value != expected
+              for value, expected in zip(actual, outcomes)
+          ):
+              raise SystemExit(f'Unexpected report for {scenario}: {report}')
+          print(f'Verified {status} with attempt outcomes {actual}')
           PY
 
       - name: Upload run report
